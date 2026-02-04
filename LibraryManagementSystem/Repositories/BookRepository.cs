@@ -1,6 +1,7 @@
 using LibraryManagementSystem.Data;
 using LibraryManagementSystem.Models;
 using Microsoft.EntityFrameworkCore;
+using LibraryManagementSystem.Dtos;
 
 namespace LibraryManagementSystem.Repositories
 {
@@ -13,7 +14,6 @@ namespace LibraryManagementSystem.Repositories
             _context = context;
         }
 
-        // Add book (duplicate check)
         public async Task<bool> BookExists(string bookName, string author)
         {
             return await _context.Books.AnyAsync(b =>
@@ -22,30 +22,67 @@ namespace LibraryManagementSystem.Repositories
                 !b.IsDeleted);
         }
 
-        public async Task<Book?> AddBook(Book book)
+public async Task LoadBookCategories(Book book)
+{
+    var fullBook = await _context.Books
+        .Include(b => b.BookCategories)
+            .ThenInclude(bc => bc.Category)
+        .FirstOrDefaultAsync(b => b.BookID == book.BookID);
+
+    if (fullBook != null)
+        book.BookCategories = fullBook.BookCategories;
+}
+
+        //  CREATE BOOK
+        public async Task<Book?> AddBook(Book book, List<int> categoryIds)
         {
-    //  Validate TotalCopies > 0
-            if (book.TotalCopies <= 0)
-                return null;
+            if (book.TotalCopies <= 0) return null;
 
-    //  Ensure AvailableCopies = TotalCopies
-            book.AvailableCopies = book.TotalCopies;
-
-    //  Prevent duplicate BookName + Author
             if (await BookExists(book.BookName, book.Author))
                 return null;
+
+            book.AvailableCopies = book.TotalCopies;
+
+            foreach (var catId in categoryIds.Distinct())
+            {
+                book.BookCategories.Add(new BookCategory
+                {
+                    CategoryId = catId
+                });
+            }
 
             _context.Books.Add(book);
             await _context.SaveChangesAsync();
             return book;
         }
 
-
-        public async Task<Book?> UpdateBook(Book book)
+        //  UPDATE BOOK
+        public async Task<Book?> UpdateBook(Book book, List<int> categoryIds)
         {
-            _context.Books.Update(book);
+            var existing = await _context.Books
+                .Include(b => b.BookCategories)
+                .FirstOrDefaultAsync(b => b.BookID == book.BookID);
+
+            if (existing == null) return null;
+
+            existing.BookName = book.BookName;
+            existing.Author = book.Author;
+            existing.TotalCopies = book.TotalCopies;
+            existing.AvailableCopies = book.AvailableCopies;
+
+            existing.BookCategories.Clear();
+
+            foreach (var catId in categoryIds.Distinct())
+            {
+                existing.BookCategories.Add(new BookCategory
+                {
+                    BookId = existing.BookID,
+                    CategoryId = catId
+                });
+            }
+
             await _context.SaveChangesAsync();
-            return book;
+            return existing;
         }
 
         public async Task<bool> DeleteBook(int id)
@@ -61,81 +98,131 @@ namespace LibraryManagementSystem.Repositories
         public async Task<Book?> GetBookById(int id)
         {
             return await _context.Books
-                .FirstOrDefaultAsync(b => b.BookID == id); // include deleted
+                .Include(b => b.BookCategories)
+                .ThenInclude(bc => bc.Category)
+                .FirstOrDefaultAsync(b => b.BookID == id);
         }
 
-        // Search books by name, author, or ID
-      // Get a single book by ID (with updated AvailableCopies)
-        public async Task<Book?> GetBookByIdSimple(int bookId)
+        // public async Task<Book?> GetBookByIdSimple(int bookId)
+        // {
+        //     return await _context.Books
+        //         .FirstOrDefaultAsync(b => b.BookID == bookId && !b.IsDeleted);
+        // }
+
+       
+
+   public async Task<(List<BookResponseDto>, int)> GetAllDeletedBooksPaged(
+    int pageNumber,
+    int pageSize)
+{
+    var query = _context.Books
+        .Include(b => b.BookCategories)
+            .ThenInclude(bc => bc.Category)
+        .Where(b => b.IsDeleted);
+
+    var total = await query.CountAsync();
+
+    var books = await query
+        .OrderBy(b => b.BookID)
+        .Skip((pageNumber - 1) * pageSize)
+        .Take(pageSize)
+        .Select(b => new BookResponseDto
         {
-            return await _context.Books
-                .FirstOrDefaultAsync(b => b.BookID == bookId && !b.IsDeleted);
-        }
+            BookID = b.BookID,
+            BookName = b.BookName,
+            Author = b.Author,
+            TotalCopies = b.TotalCopies,
+            AvailableCopies = b.AvailableCopies,
+            Categories = b.BookCategories
+                .Select(bc => bc.Category.Name)
+                .ToList()
+        })
+        .ToListAsync();
+
+    return (books, total);
+}
 
 
-        public async Task<List<Book>> SearchBooks(int? bookId, string? bookName, string? author)
+
+
+
+        public async Task<(List<BookResponseDto>, int)> GetActiveBooksPaged(
+    int pageNumber,
+    int pageSize)
+{
+    var query = _context.Books
+        .Include(b => b.BookCategories)
+            .ThenInclude(bc => bc.Category)
+        .Where(b => !b.IsDeleted && b.AvailableCopies > 0);
+
+    var total = await query.CountAsync();
+
+    var books = await query
+        .OrderBy(b => b.BookID)
+        .Skip((pageNumber - 1) * pageSize)
+        .Take(pageSize)
+        .Select(b => new BookResponseDto
         {
-            var query = _context.Books.AsQueryable();
+            BookID = b.BookID,
+            BookName = b.BookName,
+            Author = b.Author,
+            TotalCopies = b.TotalCopies,
+            AvailableCopies = b.AvailableCopies,
+            Categories = b.BookCategories
+                .Select(bc => bc.Category.Name)
+                .ToList()
+        })
+        .ToListAsync();
 
-            // Filter by BookID if provided
-            if (bookId.HasValue)
-                query = query.Where(b => b.BookID == bookId.Value);
-
-            // Filter by BookName if provided
-            if (!string.IsNullOrEmpty(bookName))
-                query = query.Where(b => b.BookName.Contains(bookName));
-
-            // Filter by Author if provided
-            if (!string.IsNullOrEmpty(author))
-                query = query.Where(b => b.Author.Contains(author));
-
-            // Only include active (not deleted) books
-            var books = await query.Where(b => !b.IsDeleted).ToListAsync();
-
-            // Calculate real-time available copies
-            foreach (var book in books)
-            {
-                var issuedCount = await _context.BookIssues
-                    .Where(i => i.BookId == book.BookID && i.ReturnStatus == "Not Returned")
-                    .CountAsync();
-
-                book.AvailableCopies = book.TotalCopies - issuedCount;
-            }
-
-        return books;
-        }
+    return (books, total);
+}
 
 
 
-        // 🔹 Get all books including deleted
-        public async Task<(List<Book>, int)> GetAllBooksPaged(int pageNumber, int pageSize)
-        {
-            var query = _context.Books.AsQueryable(); // include deleted
 
-            var total = await query.CountAsync();
-            var books = await query
-                .OrderBy(b => b.BookID)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
+ public async Task<List<BookResponseDto>> SearchBooks(int? bookId, string? bookName, string? author)
+{
+    var query = _context.Books
+        .Include(b => b.BookCategories)
+        .ThenInclude(bc => bc.Category)
+        .Where(b => !b.IsDeleted)
+        .AsQueryable();
 
-            return (books, total);
-        }
+    if (bookId.HasValue)
+        query = query.Where(b => b.BookID == bookId.Value);
 
-        // 🔹 Get active books only (not deleted, AvailableCopies > 0)
-        public async Task<(List<Book>, int)> GetActiveBooksPaged(int pageNumber, int pageSize)
-        {
-            var query = _context.Books
-                .Where(b => !b.IsDeleted && b.AvailableCopies > 0);
+    if (!string.IsNullOrEmpty(bookName))
+        query = query.Where(b => b.BookName.Contains(bookName));
 
-            var total = await query.CountAsync();
-            var books = await query
-                .OrderBy(b => b.BookID)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
+    if (!string.IsNullOrEmpty(author))
+        query = query.Where(b => b.Author.Contains(author));
 
-            return (books, total);
-        }
+    var books = await query.ToListAsync();
+
+    // Map EF entities to DTO
+    var bookDtos = books.Select(b => new BookResponseDto
+    {
+        BookID = b.BookID,
+        BookName = b.BookName,
+        Author = b.Author,
+        TotalCopies = b.TotalCopies,
+        AvailableCopies = b.AvailableCopies,
+        Categories = b.BookCategories?.Select(bc => bc.Category.Name).ToList() ?? new List<string>()
+    }).ToList();
+
+    return bookDtos;
+}
+
+
+public async Task<List<Book>> GetBooksByCategory(int categoryId)
+{
+    return await _context.Books
+        .Where(b => b.BookCategories.Any(bc => bc.CategoryId == categoryId))
+        .Include(b => b.BookCategories)
+            .ThenInclude(bc => bc.Category)
+        .ToListAsync();
+}
+
+
     }
 }

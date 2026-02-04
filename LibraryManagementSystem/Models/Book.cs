@@ -22,5 +22,8 @@ namespace LibraryManagementSystem.Models
         public int AvailableCopies { get; set; }
 
         public bool IsDeleted { get; set; } = false;
+
+        //  Categories (Many-to-Many)
+        public ICollection<BookCategory> BookCategories { get; set; } = new List<BookCategory>();
     }
 }

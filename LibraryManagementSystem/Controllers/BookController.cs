@@ -1,3 +1,4 @@
+using LibraryManagementSystem.Dtos;
 using LibraryManagementSystem.Models;
 using LibraryManagementSystem.Repositories;
 using Microsoft.AspNetCore.Authorization;
@@ -16,81 +17,116 @@ namespace LibraryManagementSystem.Controllers
             _repo = repo;
         }
 
-        // =====================
-        // ADD BOOK (ADMIN)
-        // =====================
+        
+        // CREATE BOOK (ADMIN)
+    
         [Authorize(Roles = "Admin")]
-[HttpPost("add")]
-public async Task<IActionResult> AddBook([FromBody] Book book)
+        [HttpPost("add")]
+public async Task<IActionResult> AddBook([FromBody] BookDto dto)
 {
-    if (book.TotalCopies <= 0)
-        return BadRequest("TotalCopies must be greater than 0");
+    var book = new Book
+    {
+        BookName = dto.Title,
+        Author = dto.Author,
+        TotalCopies = dto.TotalCopies
+    };
 
-    var created = await _repo.AddBook(book);
+    var created = await _repo.AddBook(book, dto.CategoryIds);
 
     if (created == null)
         return BadRequest("Book already exists or invalid data");
 
-    return Ok(created);
+    //  Load categories from DB
+    await _repo.LoadBookCategories(created);
+
+    var response = new BookResponseDto
+    {
+        BookID = created.BookID,
+        BookName = created.BookName,
+        Author = created.Author,
+        TotalCopies = created.TotalCopies,
+        AvailableCopies = created.AvailableCopies,
+        Categories = created.BookCategories
+            .Select(bc => bc.Category.Name)//Name means Category name
+            .ToList()
+    };
+
+    return Ok(response);
 }
 
-        // [Authorize(Roles = "Admin")]
-        // [HttpPost("add")]
-        // public async Task<IActionResult> AddBook(Book book)
-        // {
-        //     if (book.AvailableCopies > book.TotalCopies)
-        //         return BadRequest("Available copies cannot exceed total copies");
 
-        //     var result = await _repo.AddBook(book);
 
-        //     if (result == null)
-        //         return BadRequest("Book with same name and author already exists");
-
-        //     return Ok(result);
-        // }
-
-        // =====================
+        
         // UPDATE BOOK (ADMIN)
-        // =====================
+        
         [Authorize(Roles = "Admin")]
-        [HttpPatch("update/{id}")]
-        public async Task<IActionResult> UpdateBook(int id, Book book)
-        {
-            var existing = await _repo.GetBookById(id);
-            if (existing == null) return NotFound();
 
-            existing.BookName = book.BookName;
-            existing.Author = book.Author;
-            existing.TotalCopies = book.TotalCopies;
-            existing.AvailableCopies = book.AvailableCopies;
+[HttpPut("update/{id}")]
+public async Task<IActionResult> UpdateBookPut(int id, [FromBody] BookDto dto)
+{
+    if (dto == null || string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Author))
+        return BadRequest("All fields are required");
+        
+    var book = await _repo.GetBookById(id);
+    if (book == null)
+        return NotFound("Book not found");
 
-            await _repo.UpdateBook(existing);
-            return Ok("Book updated");
-        }
+    // Replace fields
+    book.BookName = dto.Title;
+    book.Author = dto.Author;
+    book.TotalCopies = dto.TotalCopies;
 
-        // =====================
+    var updated = await _repo.UpdateBook(book, dto.CategoryIds);
+
+    var bookWithCategories = await _repo.GetBookById(updated.BookID);
+
+    return Ok(new BookResponseDto
+    {
+        BookID = bookWithCategories.BookID,
+        BookName = bookWithCategories.BookName,
+        Author = bookWithCategories.Author,
+        TotalCopies = bookWithCategories.TotalCopies,
+        AvailableCopies = bookWithCategories.AvailableCopies,
+        Categories = bookWithCategories.BookCategories
+            .Select(bc => bc.Category!.Name)
+            .ToList()
+    });
+}
+
+
+        
         // DELETE BOOK (ADMIN)
-        // =====================
+    
         [Authorize(Roles = "Admin")]
         [HttpDelete("delete/{id}")]
         public async Task<IActionResult> DeleteBook(int id)
         {
-            var deleted = await _repo.DeleteBook(id);
-            if (!deleted) return NotFound();
-
-            return Ok("Book deleted");
+            var result = await _repo.DeleteBook(id);
+            return result ? Ok("Book deleted") : NotFound("Book not found");
         }
 
-        // =====================
-        // GET ALL BOOKS
-        // =====================
-         [Authorize(Roles = "Admin")]
-[HttpGet("all")]
-public async Task<IActionResult> GetAllBooks(
+        
+        // GET BOOK BY ID
+        
+        [Authorize]
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetBookById(int id)
+        {
+            var book = await _repo.GetBookById(id);
+            return book == null ? NotFound() : Ok(book);
+        }
+
+       
+        // GET ALL Deleted BOOKS (PAGED)
+        
+        [Authorize(Roles = "Admin")]
+[HttpGet("deleted")]
+public async Task<IActionResult> GetAllDeletedBooks(
     int pageNumber = 1,
     int pageSize = 5)
 {
-    var (books, total) = await _repo.GetAllBooksPaged(pageNumber, pageSize);
+    var (books, total) =
+        await _repo.GetAllDeletedBooksPaged(pageNumber, pageSize);
 
     return Ok(new
     {
@@ -101,9 +137,10 @@ public async Task<IActionResult> GetAllBooks(
     });
 }
 
-        // =====================
-        // GET ACTIVE BOOKS
-        // =====================
+
+        
+        // GET ACTIVE BOOKS (USERS)
+        
         [Authorize]
         [HttpGet("active")]
         public async Task<IActionResult> GetActiveBooks(
@@ -122,19 +159,38 @@ public async Task<IActionResult> GetAllBooks(
             });
         }
 
-        // =====================
-        // SEARCH BOOK
-        // =====================
-      [Authorize]
-[HttpGet("search")]
-public async Task<IActionResult> SearchBook(
-    int? bookId,
-    string? bookName,
-    string? author)
+        
+        // SEARCH BOOKS
+        
+       
+       [HttpGet("search")]
+public async Task<IActionResult> Search(int? bookId, string? bookName, string? author)
 {
-    var books = await _repo.SearchBooks(bookId, bookName, author);
-    return Ok(books);
+    var bookDtos = await _repo.SearchBooks(bookId, bookName, author);
+    return Ok(bookDtos);
 }
+
+[HttpGet("category/{categoryId}")]
+public async Task<IActionResult> GetBooksByCategory(int categoryId)
+{
+    var books = await _repo.GetBooksByCategory(categoryId);
+
+    if (books == null || !books.Any())
+        return NotFound("No books found for this category");
+
+    var response = books.Select(book => new BookResponseDto
+    {
+        BookID = book.BookID,
+        BookName = book.BookName,
+        Author = book.Author,
+        TotalCopies = book.TotalCopies,
+        AvailableCopies = book.AvailableCopies,
+        Categories = book.BookCategories.Select(bc => bc.Category.Name).ToList()
+    }).ToList();
+
+    return Ok(response);
+}
+
 
     }
 }

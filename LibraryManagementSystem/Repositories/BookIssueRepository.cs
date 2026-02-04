@@ -13,9 +13,9 @@ namespace LibraryManagementSystem.Repositories
             _context = context;
         }
 
-        // =====================
+       
         // ISSUE BOOK
-        // =====================
+       
         public async Task<BookIssue?> IssueBook(int bookId, int userId)
         {
             //Check if book exists and has available copies
@@ -58,9 +58,9 @@ namespace LibraryManagementSystem.Repositories
             return issue;
         }
 
-        // =====================
+       
         // RETURN BOOK
-        // =====================
+       
         public async Task<BookIssue?> MarkAsReturned(int issueId)
         {
             var issue = await _context.BookIssues
@@ -87,9 +87,9 @@ namespace LibraryManagementSystem.Repositories
             return issue;
         }
 
-        // =====================
+       
         // GET ALL ISSUED BOOKS
-        // =====================
+       
         public async Task<List<BookIssue>> GetAllIssuedBooks()
         {
             return await _context.BookIssues
@@ -97,9 +97,9 @@ namespace LibraryManagementSystem.Repositories
                 .ToListAsync();
         }
 
-        // =====================
+       
         // GET RETURNED BOOKS
-        // =====================
+       
         public async Task<List<BookIssue>> GetReturnedBooks()
         {
             return await _context.BookIssues
@@ -108,9 +108,9 @@ namespace LibraryManagementSystem.Repositories
                 .ToListAsync();
         }
 
-        // =====================
+       
         // GET NOT RETURNED BOOKS
-        // =====================
+       
         public async Task<List<BookIssue>> GetNotReturnedBooks()
         {
             return await _context.BookIssues
@@ -119,9 +119,9 @@ namespace LibraryManagementSystem.Repositories
                 .ToListAsync();
         }
 
-        // =====================
+       
         // GET ISSUED BOOKS BY BOOK ID
-        // =====================
+       
         public async Task<List<BookIssue>> GetIssuedBooksByBookId(int bookId)
         {
             return await _context.BookIssues
@@ -130,9 +130,9 @@ namespace LibraryManagementSystem.Repositories
                 .ToListAsync();
         }
 
-        // =====================
+       
         // SEARCH ISSUED BOOKS BY USER ID
-        // =====================
+       
         public async Task<List<BookIssue>> GetIssuesByUserId(int userId)
         {
             return await _context.BookIssues
@@ -141,18 +141,18 @@ namespace LibraryManagementSystem.Repositories
                 .ToListAsync();
         }
 
-        // =====================
+       
         // GET ISSUE DETAILS BY ISSUE ID
-        // =====================
+       
         public async Task<BookIssue?> GetIssueByIssueId(int issueId)
         {
             return await _context.BookIssues
                 .FirstOrDefaultAsync(i => i.IssueId == issueId);
         }
 
-        // =====================
+       
         // GET BORROWED BOOKS BY USER (PAGINATED)
-        // =====================
+       
         public async Task<(List<BookIssue>, int)> GetBorrowedBooksByUser(
             int userId, int pageNumber, int pageSize)
         {

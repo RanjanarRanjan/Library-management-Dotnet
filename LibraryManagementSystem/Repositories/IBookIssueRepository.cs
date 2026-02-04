@@ -1,19 +1,3 @@
-// using LibraryManagementSystem.Models;
-
-// namespace LibraryManagementSystem.Repositories
-// {
-//     public interface IBookIssueRepository
-//     {
-//         Task<BookIssue?> IssueBook(int bookId, int userId);
-//         Task<BookIssue?> MarkAsReturned(int issueId);
-
-//         Task<(List<BookIssue>, int)> GetIssuedBooksByBook(
-//             string search, int pageNumber, int pageSize);
-
-//         Task<(List<BookIssue>, int)> GetBorrowedBooksByUser(
-//             int userId, int pageNumber, int pageSize);
-//     }
-// }
 using LibraryManagementSystem.Models;
 
 namespace LibraryManagementSystem.Repositories
