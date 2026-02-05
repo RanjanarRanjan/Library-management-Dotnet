@@ -57,38 +57,81 @@ public async Task LoadBookCategories(Book book)
         }
 
         //  UPDATE BOOK
-        public async Task<Book?> UpdateBook(Book book, List<int> categoryIds)
+        // public async Task<Book?> UpdateBook(Book book, List<int> categoryIds)
+        // {
+        //     var existing = await _context.Books
+        //         .Include(b => b.BookCategories)
+        //         .FirstOrDefaultAsync(b => b.BookID == book.BookID);
+
+        //     if (existing == null) return null;
+        //     if (existing.IsDeleted) return null;
+
+        //     existing.BookName = book.BookName;
+        //     existing.Author = book.Author;
+        //     existing.TotalCopies = book.TotalCopies;
+        //     existing.AvailableCopies = book.AvailableCopies;
+
+        //     existing.BookCategories.Clear();
+
+        //     foreach (var catId in categoryIds.Distinct())
+        //     {
+        //         existing.BookCategories.Add(new BookCategory
+        //         {
+        //             BookId = existing.BookID,
+        //             CategoryId = catId
+        //         });
+        //     }
+
+        //     await _context.SaveChangesAsync();
+        //     return existing;
+        // }
+     public async Task<Book?> UpdateBook(Book book, List<int> categoryIds)
+{
+    var existing = await _context.Books
+        .Include(b => b.BookCategories)
+        .FirstOrDefaultAsync(b => b.BookID == book.BookID);
+
+    if (existing == null || existing.IsDeleted)
+        return null;
+
+   
+    int issuedCount = await _context.BookIssues
+        .CountAsync(bi =>
+            bi.BookId == existing.BookID &&
+            bi.ReturnStatus == "Not Returned");
+
+    //  Prevent invalid update
+    if (book.TotalCopies < issuedCount)
+        throw new Exception("Total copies cannot be less than issued books");
+
+    existing.BookName = book.BookName;
+    existing.Author = book.Author;
+    existing.TotalCopies = book.TotalCopies;
+
+    // Correct calculation
+    existing.AvailableCopies = book.TotalCopies - issuedCount;
+
+    // Categories update
+    existing.BookCategories.Clear();
+    foreach (var catId in categoryIds.Distinct())
+    {
+        existing.BookCategories.Add(new BookCategory
         {
-            var existing = await _context.Books
-                .Include(b => b.BookCategories)
-                .FirstOrDefaultAsync(b => b.BookID == book.BookID);
+            BookId = existing.BookID,
+            CategoryId = catId
+        });
+    }
 
-            if (existing == null) return null;
+    await _context.SaveChangesAsync();
+    return existing;
+}
 
-            existing.BookName = book.BookName;
-            existing.Author = book.Author;
-            existing.TotalCopies = book.TotalCopies;
-            existing.AvailableCopies = book.AvailableCopies;
-
-            existing.BookCategories.Clear();
-
-            foreach (var catId in categoryIds.Distinct())
-            {
-                existing.BookCategories.Add(new BookCategory
-                {
-                    BookId = existing.BookID,
-                    CategoryId = catId
-                });
-            }
-
-            await _context.SaveChangesAsync();
-            return existing;
-        }
 
         public async Task<bool> DeleteBook(int id)
         {
             var book = await GetBookById(id);
-            if (book == null) return false;
+            if (book == null) 
+                return false;
 
             book.IsDeleted = true;
             await _context.SaveChangesAsync();
@@ -103,7 +146,7 @@ public async Task LoadBookCategories(Book book)
                 .FirstOrDefaultAsync(b => b.BookID == id);
         }
 
-        // public async Task<Book?> GetBookByIdSimple(int bookId)
+        // public async Task<Book?> ByIdGetBookSimple(int bookId)
         // {
         //     return await _context.Books
         //         .FirstOrDefaultAsync(b => b.BookID == bookId && !b.IsDeleted);
@@ -114,11 +157,11 @@ public async Task LoadBookCategories(Book book)
    public async Task<(List<BookResponseDto>, int)> GetAllDeletedBooksPaged(
     int pageNumber,
     int pageSize)
-{
-    var query = _context.Books
-        .Include(b => b.BookCategories)
+    {
+        var query = _context.Books
+            .Include(b => b.BookCategories)
             .ThenInclude(bc => bc.Category)
-        .Where(b => b.IsDeleted);
+            .Where(b => b.IsDeleted);
 
     var total = await query.CountAsync();
 

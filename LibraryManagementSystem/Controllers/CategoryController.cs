@@ -43,19 +43,17 @@ namespace LibraryManagementSystem.Controllers
         // GET ALL CATEGORIES
         
         [Authorize]
-[HttpGet("all")]
-public async Task<IActionResult> GetAllCategories()
-{
-    var categories = await _context.Categories
-        .Select(c => new 
+        [HttpGet("all")]
+        public async Task<IActionResult> GetAllCategories()
         {
-            c.CategoryId,
-            c.Name
-        })
-        .ToListAsync();
-
-    return Ok(categories);
-}
-
+            var categories = await _context.Categories
+            .Select(c => new 
+            {
+                c.CategoryId,
+                c.Name
+            })
+            .ToListAsync();
+            return Ok(categories);
+        }
     }
 }

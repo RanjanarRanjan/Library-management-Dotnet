@@ -96,30 +96,27 @@ namespace LibraryManagementSystem.Controllers
             });
         }
 
-         [Authorize(Roles = "Admin")]
-[HttpGet("issue/{issueId}")]
-public async Task<IActionResult> GetIssueByIssueId(int issueId)
-{
-    var issue = await _repo.GetIssueByIssueId(issueId);
+        [Authorize(Roles = "Admin")]
+        [HttpGet("issue/{issueId}")]
+        public async Task<IActionResult> GetIssueByIssueId(int issueId)
+        {
+            var issue = await _repo.GetIssueByIssueId(issueId);
 
-    if (issue == null)
-        return NotFound("Issue not found");
+            if (issue == null)
+                return NotFound("Issue not found");
+            return Ok(issue);
+        }
 
-    return Ok(issue);
-}
+        [Authorize]
+        [HttpGet("user/search/{userId}")]
+        public async Task<IActionResult> SearchByUserId(int userId)
+        {
+            var issues = await _repo.GetIssuesByUserId(userId);
 
-[Authorize]
-[HttpGet("user/search/{userId}")]
-public async Task<IActionResult> SearchByUserId(int userId)
-{
-    var issues = await _repo.GetIssuesByUserId(userId);
+            if (issues.Count == 0)
+                return NotFound("No issued books found for this user");
 
-    if (issues.Count == 0)
-        return NotFound("No issued books found for this user");
-
-    return Ok(issues);
-}
-
-
+            return Ok(issues);
+        }
     }
 }

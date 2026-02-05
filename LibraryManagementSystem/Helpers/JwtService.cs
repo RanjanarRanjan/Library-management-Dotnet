@@ -7,7 +7,7 @@ namespace LibraryManagementSystem.Helpers
 {
     public class JwtService
     {
-        private readonly IConfiguration _config;
+        private readonly IConfiguration _config; //Holds access to:appsettings.json and environment variables
         public JwtService(IConfiguration config) => _config = config;
 
         public string GenerateToken(int userId,string username, string role)
@@ -19,7 +19,7 @@ namespace LibraryManagementSystem.Helpers
                 throw new Exception("JWT_KEY not found. Set it in .env or appsettings.json");
 
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
-            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);//Algorithm
 
             var claims = new[]
             {

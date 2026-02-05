@@ -4,6 +4,7 @@ using LibraryManagementSystem.Repositories;
 using LibraryManagementSystem.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Identity;
 
 namespace LibraryManagementSystem.Controllers
 {
@@ -21,6 +22,7 @@ namespace LibraryManagementSystem.Controllers
             _userRepository = userRepository;
         }
 
+
         [HttpPost("admin/login")]
         public IActionResult AdminLogin([FromBody] LoginRequest request)
         {
@@ -29,16 +31,8 @@ namespace LibraryManagementSystem.Controllers
                 request.Password == Environment.GetEnvironmentVariable("ADMIN_PASSWORD"))
             {
                 // var token = _jwtService.GenerateToken(request.Username, "Admin");
-                var token = _jwtService.GenerateToken(
-    0,                    // Admin userId
-    request.Username,
-    "Admin"
-);
-
-
-                HttpContext.Response.Cookies.Append(
-                    "jwt-token",
-                    token,
+                var token = _jwtService.GenerateToken(0,request.Username,"Admin");
+                HttpContext.Response.Cookies.Append("jwt-token",token,
                     new CookieOptions
                     {
                         HttpOnly = true,
@@ -54,22 +48,57 @@ namespace LibraryManagementSystem.Controllers
             return Unauthorized("Invalid Admin Credentials");
         }
 
+        // [HttpPost("user/login")]
+        // public async Task<IActionResult> UserLogin([FromBody] LoginRequest request)
+        // {
+        //     var user = (await _userRepository.GetAllUsers())
+        //                .FirstOrDefault(u => u.Username == request.Username && !u.IsDeleted);
+
+        //     if (user == null || user.Password != request.Password || user.IsBlocked)
+        //         return Unauthorized("Invalid credentials or blocked user");
+
+        //     // var token = _jwtService.GenerateToken(user.Username, "User");
+        //     var token = _jwtService.GenerateToken(user.UserID,user.Username,"User");
+        //     HttpContext.Response.Cookies.Append(
+        //         "jwt-token",
+        //         token,
+        //         new CookieOptions
+        //         {
+        //             HttpOnly = true,
+        //             Secure = false,
+        //             SameSite = SameSiteMode.Strict,
+        //             Expires = DateTimeOffset.Now.AddHours(2)
+        //         }
+        //     );
+
+        //     return Ok(new { Token = token, Message = "User logged in, cookie set." });
+        // }
         [HttpPost("user/login")]
         public async Task<IActionResult> UserLogin([FromBody] LoginRequest request)
         {
             var user = (await _userRepository.GetAllUsers())
-                       .FirstOrDefault(u => u.Username == request.Username && !u.IsDeleted);
+                .FirstOrDefault(u => u.Username == request.Username && !u.IsDeleted);
 
-            if (user == null || user.Password != request.Password || user.IsBlocked)
+            if (user == null || user.IsBlocked)
                 return Unauthorized("Invalid credentials or blocked user");
 
-            // var token = _jwtService.GenerateToken(user.Username, "User");
-            var token = _jwtService.GenerateToken(
-    user.UserID,
-    user.Username,
-    "User"
-);
+            // PASSWORD VERIFICATION (THIS IS THE KEY PART)
+            var hasher = new PasswordHasher<User>();
 
+            var result = hasher.VerifyHashedPassword(user,
+                user.Password,        // hashed password from DB
+                request.Password      // plain password from login request
+            );
+
+            if (result == PasswordVerificationResult.Failed)
+                return Unauthorized("Invalid credentials");
+
+            // Password correct  generate JWT
+            var token = _jwtService.GenerateToken(
+                user.UserID,
+                user.Username,
+                "User"
+            );
 
             HttpContext.Response.Cookies.Append(
                 "jwt-token",
@@ -77,7 +106,7 @@ namespace LibraryManagementSystem.Controllers
                 new CookieOptions
                 {
                     HttpOnly = true,
-                    Secure = false,
+                    Secure = false, // true in production (HTTPS)
                     SameSite = SameSiteMode.Strict,
                     Expires = DateTimeOffset.Now.AddHours(2)
                 }
@@ -85,6 +114,7 @@ namespace LibraryManagementSystem.Controllers
 
             return Ok(new { Token = token, Message = "User logged in, cookie set." });
         }
+
 
         [Authorize]
         [HttpPost("logout")]

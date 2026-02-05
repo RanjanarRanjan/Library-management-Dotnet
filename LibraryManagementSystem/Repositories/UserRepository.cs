@@ -1,6 +1,7 @@
 using LibraryManagementSystem.Data;
 using LibraryManagementSystem.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 
 namespace LibraryManagementSystem.Repositories
 {
@@ -16,21 +17,41 @@ namespace LibraryManagementSystem.Repositories
         
         // CREATE USER
         
-        public async Task<User?> CreateUser(User user)
-        {
-            _context.Users.Add(user);
-            await _context.SaveChangesAsync();
-            return user;
-        }
+        // public async Task<User?> CreateUser(User user)
+        // {
+        //     _context.Users.Add(user);
+        //     await _context.SaveChangesAsync();
+        //     return user;
+        // }
+
+
+public async Task<User?> CreateUser(User user)
+{
+    var exists = await _context.Users
+        .AnyAsync(u => u.Username == user.Username && !u.IsDeleted);
+
+    if (exists)
+        return null;
+
+    var hasher = new PasswordHasher<User>();
+
+    //  Hash the password
+    user.Password = hasher.HashPassword(user, user.Password);
+
+    _context.Users.Add(user);
+    await _context.SaveChangesAsync();
+
+    return user;
+}
 
         
         // GET USER BY ID
         
         public async Task<User?> GetUserById(int id)
-{
-    return await _context.Users
-        .FirstOrDefaultAsync(u => u.UserID == id && !u.IsDeleted);
-}
+        {
+            return await _context.Users
+                .FirstOrDefaultAsync(u => u.UserID == id && !u.IsDeleted);
+        }
 
         // public async Task<User?> GetUserById(int id)
         // {
